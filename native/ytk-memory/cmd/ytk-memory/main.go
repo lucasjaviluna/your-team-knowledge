@@ -53,13 +53,16 @@ func main() {
 }
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: ytk-memory <mcp|setup|uninstall|search|list|get|stats|portable-export|portable-preview|portable-import|conformance|evaluate|release|doctor|backup|upgrade|rollback> [options]")
+		return errors.New("usage: ytk-memory <mcp|init|storage-doctor|setup|uninstall|search|list|get|stats|portable-export|portable-preview|portable-import|conformance|evaluate|release|doctor|backup|upgrade|rollback> [options]")
 	}
 	if args[0] == "--version" || args[0] == "version" {
 		fmt.Println(version)
 		return nil
 	}
 	command := args[0]
+	if command == "init" || command == "storage-doctor" {
+		return runStorage(command, args[1:], os.Stdout)
+	}
 	if command == "search" || command == "list" || command == "get" || command == "stats" {
 		return runRead(command, args[1:])
 	}
