@@ -13,3 +13,7 @@ Use `--expect reuse` if preview reported reuse. Preview emits schema:1, operatio
 ## Standalone MCP
 
 `ytk-memory mcp --standalone --project demo --database /absolute/path/memory.sqlite [--area engineering]` ignores host config and environment scope (omitted area stays empty). Requires an existing schema-ready database, then opens with SQLite mode=rw to prevent missing-path creation. MCP is a writable service and may use WAL and normal migrations; explicit startup consent still required. The default `mcp` mode remains unchanged for existing hosts. Schema checks and mode=rw do not isolate hostile same-user races. A signed compatible release still needs approval.
+
+### Standalone backup
+
+`ytk-memory storage-backup --project ID --database ABSOLUTE_SOURCE --to ABSOLUTE_NEW_FILE --json --confirm` (optional `--area`). Copies the entire SQLite database, including other projects and committed WAL data, with VACUUM INTO from a read-only source without migrations. Validates schema and quick_check in private staging and publishes exclusively; no overwrite or host configuration. The same command can restore a snapshot into a NEW file, never replace an active database. No compatibility guarantee across schemas; no migration or in-place rollback. A nonzero exit may occur after publication; inspect before retry. No release approval implied.
