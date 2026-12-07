@@ -20,7 +20,18 @@ type snapshotReport struct {
 }
 
 func runStorageBackup(args []string, output io.Writer) error {
-	fs := flag.NewFlagSet("storage-backup", flag.ContinueOnError)
+	return runStorageSnapshot("storage-backup", args, output)
+}
+
+func runStorageMigration(args []string, output io.Writer) error {
+	return runStorageSnapshot("storage-migrate-copy", args, output)
+}
+
+// Both operations stage a consistent copy. Only the migration command may
+// apply the target migrator, exclusively to that private copy.
+func runStorageSnapshot(operation string, args []string, output io.Writer) error {
+	migrate := operation == "storage-migrate-copy"
+	fs := flag.NewFlagSet(operation, flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	project := fs.String("project", "", "explicit project label")
 	area := fs.String("area", "", "explicit area label")
@@ -33,7 +44,7 @@ func runStorageBackup(args []string, output io.Writer) error {
 	}
 	if fs.NArg() != 0 || !*confirm || !*jsonOutput || !storageLabel(*project, 200) ||
 		(*area != "" && !storageLabel(*area, 100)) {
-		return errors.New("storage-backup requires explicit source, new destination, scope, --confirm and --json")
+		return errors.New("storage snapshot requires explicit source, new destination, scope, --confirm and --json")
 	}
 	source, err := storagePath(*database)
 	if err != nil || source != *database {
@@ -67,7 +78,7 @@ func runStorageBackup(args []string, output io.Writer) error {
 		return err
 	}
 	inspection, inspectErr := st.InspectSchema(context.Background())
-	if inspectErr != nil || !inspection.Ready {
+	if inspectErr != nil || (!migrate && !inspection.Ready) || (migrate && len(inspection.Incompatibilities) != 0) {
 		st.Close()
 		return errors.New("source schema not ready; no migration")
 	}
@@ -75,6 +86,13 @@ func runStorageBackup(args []string, output io.Writer) error {
 	closeErr := st.Close()
 	if backupErr != nil || closeErr != nil {
 		return errors.New("snapshot failed")
+	}
+	status := "backed-up"
+	if migrate {
+		if err = core.MigratePrivateSnapshot(temp); err != nil {
+			return errors.New("private snapshot migration failed; source preserved")
+		}
+		status = "migrated-copy"
 	}
 	check, err := core.OpenReadOnly(temp, nil)
 	if err != nil {
@@ -115,7 +133,7 @@ func runStorageBackup(args []string, output io.Writer) error {
 		return errors.New("exclusive snapshot publication failed")
 	}
 	return json.NewEncoder(output).Encode(snapshotReport{
-		storageReport: storageReport{Schema: 1, Operation: "storage-backup", Status: "backed-up", ProjectID: *project, Database: source, Area: *area},
+		storageReport: storageReport{Schema: 1, Operation: operation, Status: status, ProjectID: *project, Database: source, Area: *area},
 		Destination:   target,
 	})
 }
