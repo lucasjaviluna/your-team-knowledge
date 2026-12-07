@@ -138,7 +138,11 @@ func run(args []string) error {
 		return err
 	}
 	if command == "mcp" {
-		store, err := core.Open(cfg.database, nil)
+		open := core.Open
+		if *standalone {
+			open = core.OpenExisting
+		}
+		store, err := open(cfg.database, nil)
 		if err != nil {
 			return err
 		}
