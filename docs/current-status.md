@@ -1,6 +1,6 @@
 # Estado actual y punto de continuación
 
-**Revisado:** 2026-11-09
+**Revisado:** 2026-12-07
 
 **Alcance:** Agent Memory y runtime nativo Go.
 
@@ -37,12 +37,7 @@ retirados del alcance; ver [ADR 0009](adr/0009-agent-memory-only-scope.md).
 - Documentación técnica integral en
   [technical-architecture.md](technical-architecture.md).
 
-El último release publicado comprobado es `v0.1.12`; el commit local `2b86fb1`
-está ocho commits por delante y sus capacidades nuevas, incluida transferencia
-portable, no deben atribuirse a ese release. Al revisar el 2026-11-09, la
-[CI de ese commit](https://github.com/lucasjaviluna/your-team-knowledge/actions/runs/42646238871)
-estaba en cola; no se afirma que haya pasado. La suite Go, vet y build pasaron
-localmente en Windows en la implementación.
+El último release publicado comprobado es `v0.1.13` (2026-11-25). El main `a2f5d263d7370c5f251348c1bf2168186f2a3030` tiene [CI 47745249415](https://github.com/lucasjaviluna/your-team-knowledge/actions/runs/47745249415) verde; incorpora PR #1–#4 (standalone init/storage-doctor, MCP sin setup de host, backup y migración sobre copia). Estas capacidades todavía no pertenecen a un release publicado. El siguiente corte endurece la verificación final del canal y documenta la preparación de v0.1.14/v0.1.15 para Your Gear; requiere CI, autorización de tags, confianza independiente y validación de binarios antes de promover pins. No se afirma aceptación del piloto.
 
 El usuario confirmó que el piloto con el binario Go en Codex funciona. La
 validación con Codex se considera completada para el alcance que ejecutó el
