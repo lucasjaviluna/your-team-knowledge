@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/corporate-knowledge/ytk-memory/internal/core"
 )
 
 func TestStandaloneStorageLifecycle(t *testing.T) {
@@ -128,5 +130,43 @@ func TestCreateStorageNeverReplacesExistingDestination(t *testing.T) {
 	data, err := os.ReadFile(path)
 	if err != nil || string(data) != "keep" {
 		t.Fatal("destination replaced", err)
+	}
+}
+
+func TestStandaloneMCPIgnoresHostScope(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "memory.sqlite")
+	t.Setenv("YTK_MEMORY_PROJECT_ID", "wrong")
+	t.Setenv("YTK_MEMORY_DATABASE", filepath.Join(dir, "other.sqlite"))
+	t.Setenv("YTK_MEMORY_AREA", "wrong")
+	if _, err := resolveStandaloneMCP("demo", path, ""); err == nil {
+		t.Fatal("missing database accepted")
+	}
+	if _, err := core.OpenExisting(path, nil); err == nil {
+		t.Fatal("mode=rw created missing file")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("missing database was created")
+	}
+	if err := createStorage(path); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := resolveStandaloneMCP("demo", path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := storagePath(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.project != "demo" || cfg.area != "" || cfg.database != expected {
+		t.Fatalf("wrong explicit scope: %+v", cfg)
+	}
+	st, err := core.OpenExisting(cfg.database, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = st.Close(); err != nil {
+		t.Fatal(err)
 	}
 }

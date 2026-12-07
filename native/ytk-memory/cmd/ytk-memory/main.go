@@ -104,6 +104,7 @@ func run(args []string) error {
 	area := fs.String("area", "", "memory area")
 	host := fs.String("host", "codex", "consumer host for doctor: codex, claude, pi, opencode, or copilot")
 	readOnlyDoctor := fs.Bool("read-only", false, "inspect SQLite without applying migrations (doctor only)")
+	standalone := fs.Bool("standalone", false, "require explicit existing storage and ignore host configuration (mcp only)")
 	to := fs.String("to", "", "backup target")
 	backupTo := fs.String("backup-to", "", "upgrade backup target")
 	from := fs.String("from", "", "rollback source")
@@ -120,8 +121,16 @@ func run(args []string) error {
 	if *readOnlyDoctor && command != "doctor" {
 		return errors.New("--read-only is supported only by doctor.")
 	}
-	requireLocalConfig := command == "mcp"
-	cfg, err := resolve(*project, *database, *area, requireLocalConfig)
+	if *standalone && command != "mcp" {
+		return errors.New("--standalone is supported only by mcp.")
+	}
+	var cfg config
+	var err error
+	if *standalone {
+		cfg, err = resolveStandaloneMCP(*project, *database, *area)
+	} else {
+		cfg, err = resolve(*project, *database, *area, command == "mcp")
+	}
 	if err != nil {
 		if command == "doctor" {
 			return doctorResolveFailure(*project, *database, err, *jsonOutput, *host)
@@ -129,7 +138,11 @@ func run(args []string) error {
 		return err
 	}
 	if command == "mcp" {
-		store, err := core.Open(cfg.database, nil)
+		open := core.Open
+		if *standalone {
+			open = core.OpenExisting
+		}
+		store, err := open(cfg.database, nil)
 		if err != nil {
 			return err
 		}

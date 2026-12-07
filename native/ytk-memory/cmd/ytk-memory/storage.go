@@ -195,3 +195,27 @@ func runStorage(command string, args []string, output io.Writer) error {
 	}
 	return nil
 }
+
+// resolveStandaloneMCP does not discover workspace files or environment scope.
+// Missing or incompatible storage is never initialized by MCP startup.
+func resolveStandaloneMCP(project, database, area string) (config, error) {
+	if !storageLabel(project, 200) || (area != "" && !storageLabel(area, 100)) {
+		return config{}, errors.New("standalone MCP requires explicit project and valid area")
+	}
+	path, err := storagePath(database)
+	if err != nil {
+		return config{}, err
+	}
+	exists, err := storageExists(path)
+	if err != nil || !exists {
+		return config{}, errors.New("standalone MCP requires an existing regular database")
+	}
+	if err = inspectStorage(path); err != nil {
+		return config{}, err
+	}
+	root, err := os.Getwd()
+	if err != nil {
+		return config{}, err
+	}
+	return config{project: project, database: path, area: area, root: root}, nil
+}
