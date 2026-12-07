@@ -33,7 +33,7 @@ nombre, SHA-256, clave pública confiable y firma antes de instalar.
   runner Linux compila secuencialmente los objetivos Linux amd64, Windows amd64
   y macOS arm64, comprueba cada paquete y sube los quince archivos en una sola
   operación a un GitHub Release en borrador. El job final descarga los activos,
-  verifica manifiestos, firmas y checksums, y publica el borrador sólo cuando
+  verifica el conjunto exacto de quince activos, manifiestos, firmas (contra la variable pública aprobada, no contra la clave descargada), checksums, versión y targets; rechaza firmas efímeras y publica el borrador con huella SHA-256 y commit fuente sólo cuando
   están presentes los tres objetivos y todas las verificaciones pasan.
 - La CI compara la clave pública emitida con la variable pública
   `YTK_MEMORY_SIGNING_PUBLIC_KEY` antes de publicar, y verifica cada firma.

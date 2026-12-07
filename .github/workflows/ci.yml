@@ -32,6 +32,10 @@ jobs:
         working-directory: native/ytk-memory
       - run: go test ./...
         working-directory: native/ytk-memory
+      - name: Verify release distribution contract (synthetic)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/test-verify-release-assets.sh
       - name: Build ytk-memory
         shell: pwsh
         run: go build -o (Join-Path $env:RUNNER_TEMP ytk-memory) ./cmd/ytk-memory
@@ -158,50 +162,30 @@ jobs:
         run: |
           mkdir -p release
           gh release download "$GITHUB_REF_NAME" --dir release --repo "$GITHUB_REPOSITORY"
-      - name: Verify release files
+      - name: Verify complete distribution with approved public key
+        id: verification
         shell: bash
+        env:
+          YTK_MEMORY_SIGNING_PUBLIC_KEY: ${{ vars.YTK_MEMORY_SIGNING_PUBLIC_KEY }}
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
-          artifacts=(
-            "ytk-memory_${version}_linux_amd64.tar.gz"
-            "ytk-memory_${version}_windows_amd64.zip"
-            "ytk-memory_${version}_darwin_arm64.tar.gz"
-          )
-          for base in "${artifacts[@]}"; do
-            artifact="release/${base}"
-            for path in "$artifact" "${artifact}.manifest.json" "${artifact}.sig" "${artifact}.pub" "${artifact}.sha256"; do
-              if [[ ! -s "$path" ]]; then
-                echo "Missing or empty release asset: $path" >&2
-                echo "Downloaded assets:" >&2
-                find release -maxdepth 1 -type f -printf '%f\n' | sort >&2
-                exit 1
-              fi
-            done
-            grep -F "$base" "${artifact}.sha256"
-          done
-      - name: Verify signatures before publication
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd native/ytk-memory
           go build -o "$RUNNER_TEMP/ytk-memory-release" ./cmd/ytk-memory
-          version="${GITHUB_REF_NAME#v}"
-          artifacts=(
-            "ytk-memory_${version}_linux_amd64.tar.gz"
-            "ytk-memory_${version}_windows_amd64.zip"
-            "ytk-memory_${version}_darwin_arm64.tar.gz"
-          )
-          for base in "${artifacts[@]}"; do
-            artifact="$GITHUB_WORKSPACE/release/${base}"
-            manifest="${artifact}.manifest.json"
-            "$RUNNER_TEMP/ytk-memory-release" release verify \
-              --artifact "$artifact" \
-              --manifest "$manifest" \
-              --signature "${artifact}.sig" \
-              --public-key "${artifact}.pub"
-          done
-      - name: Publish GitHub release
+          fingerprint="$(bash "$GITHUB_WORKSPACE/scripts/verify-release-assets.sh" \
+            "$GITHUB_WORKSPACE/release" "${GITHUB_REF_NAME#v}" "$RUNNER_TEMP/ytk-memory-release")"
+          [[ "$fingerprint" =~ ^[0-9a-f]{64}$ ]]
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+        working-directory: native/ytk-memory
+      - name: Publish verified GitHub release with signing fingerprint
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$GITHUB_REF_NAME" --draft=false --repo "$GITHUB_REPOSITORY"
+          FINGERPRINT: ${{ steps.verification.outputs.fingerprint }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$FINGERPRINT" =~ ^[0-9a-f]{64}$ ]]
+          info="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft,body)"
+          jq -e '.isDraft == true' <<< "$info" >/dev/null
+          notes="$RUNNER_TEMP/ytk-release-notes.md"
+          jq -r '.body // ""' <<< "$info" > "$notes"
+          printf '\n\n## Release verification\n\nEd25519 public key SHA-256 (decoded 32 bytes): `%s`\n\nTargets: Linux amd64, Windows amd64, macOS arm64.\nSource commit: `%s`\n' "$FINGERPRINT" "$(git rev-parse HEAD)" >> "$notes"
+          gh release edit "$GITHUB_REF_NAME" --notes-file "$notes" --draft=false --repo "$GITHUB_REPOSITORY"
