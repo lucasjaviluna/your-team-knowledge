@@ -1,0 +1,11 @@
+# Standalone storage contract (schema 1)
+
+For independent harnesses that manage their own MCP registration. Requires an explicit absolute database path with existing parent, project ID and optional area. No host setup, config discovery, changes to AGENTS.md, skills, other hosts or MCP registry. Do not use `setup pi` for this integration.
+
+```
+ytk-memory init --project demo --database /absolute/path/memory.sqlite --json --dry-run
+ytk-memory init --project demo --database /absolute/path/memory.sqlite --json --confirm --expect create
+ytk-memory storage-doctor --project demo --database /absolute/path/memory.sqlite --json
+```
+
+Use `--expect reuse` if preview reported reuse. Preview emits schema:1, operation:init, status:create|reuse, projectId, canonical database path, optional area. Confirmation emits created|reused; doctor emits ready. Nonzero exit means stop; never retry blindly after timeout/output failure. Inspect actual filesystem before retrying. A preview of an existing DB and doctor open read-only with no migrations; SQLite may use journal sidecars. Ready means inspected schema, not full integrity, exclusive ownership, identity or semantic compatibility. Scope labels do not attest that existing data belong to that project. An old/incompatible/missing/corrupt database is not repaired automatically. Create uses existing YTK migrations on private staging, finalizes standalone DB, and publishes via exclusive hard link; no overwrite fallback. Existing parent and hard-link-capable filesystem required. No isolation against concurrent hostile processes or crash-durability guarantee. The caller must approve exact scope and target, verify trusted binary, validate response, and authorize its own registry and later MCP startup separately. No release approval is implied by this code. CI and signed-release/pilot validation required.
