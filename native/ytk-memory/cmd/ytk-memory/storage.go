@@ -18,7 +18,7 @@ import (
 // Host-independent storage contract. Project and area are explicit scope labels,
 // not proof of ownership or exclusive membership in a multi-project database.
 type storageReport struct {
-	Schema    int `json:"schema"`
+	Schema    int    `json:"schema"`
 	Operation string `json:"operation"`
 	Status    string `json:"status"`
 	ProjectID string `json:"projectId"`
@@ -132,16 +132,20 @@ func runStorage(command string, args []string, output io.Writer) error {
 	area := fs.String("area", "", "optional area")
 	dryRun := fs.Bool("dry-run", false, "preview new database or reuse")
 	confirm := fs.Bool("confirm", false, "authorize init")
+	expect := fs.String("expect", "", "reviewed init action: create or reuse")
 	jsonOutput := fs.Bool("json", false, "machine-readable report")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 || !*jsonOutput || !storageLabel(*project, 200) ||
 		(*area != "" && !storageLabel(*area, 100)) {
-		return errors.New("usage: init --project ID --database ABSOLUTE_PATH [--area AREA] --json --dry-run|--confirm; storage-doctor requires explicit scope and --json")
+		return errors.New("usage: init --project ID --database ABSOLUTE_PATH [--area AREA] --json --dry-run|--confirm --expect create|reuse; storage-doctor requires explicit scope and --json")
 	}
 	if (command == "init" && *dryRun == *confirm) || (command == "storage-doctor" && (*dryRun || *confirm)) {
 		return errors.New("init requires exactly one of --dry-run or --confirm; storage-doctor accepts neither")
+	}
+	if (*confirm && *expect != "create" && *expect != "reuse") || (!*confirm && *expect != "") {
+		return errors.New("confirmed init requires --expect create or reuse from the preview")
 	}
 	path, err := storagePath(*database)
 	if err != nil {
@@ -150,6 +154,9 @@ func runStorage(command string, args []string, output io.Writer) error {
 	exists, err := storageExists(path)
 	if err != nil {
 		return err
+	}
+	if *confirm && (exists != (*expect == "reuse")) {
+		return errors.New("database existence changed since preview; no init performed")
 	}
 	report := storageReport{Schema: 1, Operation: command, ProjectID: *project, Database: path, Area: *area}
 	if exists {
@@ -161,7 +168,8 @@ func runStorage(command string, args []string, output io.Writer) error {
 			report.Status = "ready"
 		case *dryRun:
 			report.Status = "reuse"
-		default: report.Status = "reused"
+		default:
+			report.Status = "reused"
 		}
 	} else {
 		if command == "storage-doctor" {
