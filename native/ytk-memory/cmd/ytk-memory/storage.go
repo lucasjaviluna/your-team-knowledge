@@ -177,7 +177,7 @@ func runStorage(command string, args []string, output io.Writer) error {
 		}
 		// Orphan sidecars are a repair concern, not a new database.
 		for _, suffix := range []string{"-wal", "-shm", "-journal"} {
-			if _, err := os.Lstat(path+suffix); !os.IsNotExist(err) {
+			if _, err := os.Lstat(path + suffix); !os.IsNotExist(err) {
 				return errors.New("database sidecar exists or cannot be inspected; repair manually")
 			}
 		}
