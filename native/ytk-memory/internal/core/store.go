@@ -116,6 +116,16 @@ func openMigrating(dsn string, now func() time.Time) (*Store, error) {
 // changing journal mode. SQLite's URI mode=ro and query_only setting reject
 // writes at the connection level.
 func OpenReadOnly(filename string, now func() time.Time) (*Store, error) {
+	return openReadOnly(filename, now, true)
+}
+
+// OpenSnapshotSource opens an existing database in SQLite mode=ro without
+// query_only, which would prohibit VACUUM INTO a different file. No migrations.
+func OpenSnapshotSource(filename string) (*Store, error) {
+	return openReadOnly(filename, nil, false)
+}
+
+func openReadOnly(filename string, now func() time.Time, queryOnly bool) (*Store, error) {
 	if now == nil {
 		now = time.Now
 	}
@@ -132,7 +142,9 @@ func OpenReadOnly(filename string, now func() time.Time) (*Store, error) {
 	query.Set("mode", "ro")
 	query.Set("_busy_timeout", fmt.Sprint(sqliteBusyTimeoutMS))
 	query.Set("_foreign_keys", "on")
-	query.Set("_query_only", "1")
+	if queryOnly {
+		query.Set("_query_only", "1")
+	}
 	u.RawQuery = query.Encode()
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
