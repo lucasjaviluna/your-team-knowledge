@@ -73,6 +73,33 @@ func Open(filename string, now func() time.Time) (*Store, error) {
 	if strings.Contains(filename, "?") {
 		dsn = fmt.Sprintf("%s&_busy_timeout=%d&_foreign_keys=on&_txlock=immediate", filename, sqliteBusyTimeoutMS)
 	}
+	return openMigrating(dsn, now)
+}
+
+// OpenExisting uses SQLite mode=rw, which refuses to create a missing file.
+func OpenExisting(filename string, now func() time.Time) (*Store, error) {
+	if now == nil {
+		now = time.Now
+	}
+	absolute, err := filepath.Abs(filename)
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.ToSlash(absolute)
+	if runtime.GOOS == "windows" && len(path) >= 2 && path[1] == ':' {
+		path = "/" + path
+	}
+	u := url.URL{Scheme: "file", Path: path}
+	query := u.Query()
+	query.Set("mode", "rw")
+	query.Set("_busy_timeout", fmt.Sprint(sqliteBusyTimeoutMS))
+	query.Set("_foreign_keys", "on")
+	query.Set("_txlock", "immediate")
+	u.RawQuery = query.Encode()
+	return openMigrating(u.String(), now)
+}
+
+func openMigrating(dsn string, now func() time.Time) (*Store, error) {
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
