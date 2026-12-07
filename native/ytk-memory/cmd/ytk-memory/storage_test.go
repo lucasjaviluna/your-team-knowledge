@@ -170,3 +170,27 @@ func TestStandaloneMCPIgnoresHostScope(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStandaloneBackupNeverReplaces(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	source := filepath.Join(dir, "source.sqlite")
+	target := filepath.Join(dir, "copy.sqlite")
+	if err = createStorage(source); err != nil { t.Fatal(err) }
+	before, err := os.ReadFile(source)
+	if err != nil { t.Fatal(err) }
+	args := []string{"--project", "demo", "--database", source, "--to", target, "--json"}
+	if err = runStorageBackup(args, &bytes.Buffer{}); err == nil { t.Fatal("missing confirmation") }
+	var out bytes.Buffer
+	args = append(args, "--confirm")
+	if err = runStorageBackup(args, &out); err != nil { t.Fatal(err) }
+	var report snapshotReport
+	if err = json.Unmarshal(out.Bytes(), &report); err != nil || report.Status != "backed-up" || report.Destination != target { t.Fatalf("%+v %v", report, err) }
+	if err = inspectStorage(target); err != nil { t.Fatal(err) }
+	copyBefore, err := os.ReadFile(target)
+	if err != nil { t.Fatal(err) }
+	if err = runStorageBackup(args, &bytes.Buffer{}); err == nil { t.Fatal("existing destination accepted") }
+	copyAfter, _ := os.ReadFile(target)
+	after, _ := os.ReadFile(source)
+	if !bytes.Equal(before, after) || !bytes.Equal(copyBefore, copyAfter) { t.Fatal("source or destination modified") }
+}
